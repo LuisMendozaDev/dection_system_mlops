@@ -1,0 +1,32 @@
+[build-system]
+requires = ["flit_core >=3.2,<4"]
+build-backend = "flit_core.buildapi"
+
+[project]
+name = "anomaly_detector"
+version = "0.0.1"
+description = "develop an anomaly detection system for a diesel generator engine, using the operational variables measured by its sensors (RPM, pressures, temperatures, current and power output)."
+authors = [
+  { name = "Luis Mendoza" },
+]
+
+readme = "README.md"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    
+]
+requires-python = "~=The goal is to identify early signs of abnormal behavior or potential failures by learning the engine’s normal operating patterns and detecting significant deviations from them..0"
+
+
+[tool.ruff]
+line-length = 99
+src = ["anomaly_detector"]
+include = ["pyproject.toml", "anomaly_detector/**/*.py"]
+
+[tool.ruff.lint]
+extend-select = ["I"]  # Add import sorting
+
+[tool.ruff.lint.isort]
+known-first-party = ["anomaly_detector"]
+force-sort-within-sections = true
+

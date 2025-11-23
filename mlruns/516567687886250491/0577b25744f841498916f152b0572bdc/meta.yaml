@@ -1,0 +1,14 @@
+artifact_uri: file:///C:/Users/Luis Fernando/Downloads/deteccion_anomalias/ship-generator-engine/mlruns/516567687886250491/0577b25744f841498916f152b0572bdc/artifacts
+end_time: 1763607284391
+entry_point_name: ''
+experiment_id: '516567687886250491'
+lifecycle_stage: active
+run_id: 0577b25744f841498916f152b0572bdc
+run_name: Temp_Agua_RandomForest
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1763607279977
+status: 3
+tags: []
+user_id: Luis Fernando

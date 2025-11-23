@@ -1,0 +1,14 @@
+artifact_uri: file:///C:/Users/Luis Fernando/Downloads/deteccion_anomalias/ship-generator-engine/mlruns/516567687886250491/852eb6dbd1334ffdaf5ef00604bd3f5c/artifacts
+end_time: 1763607257546
+entry_point_name: ''
+experiment_id: '516567687886250491'
+lifecycle_stage: active
+run_id: 852eb6dbd1334ffdaf5ef00604bd3f5c
+run_name: Presion_Aceite_RandomForest
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1763607246796
+status: 3
+tags: []
+user_id: Luis Fernando

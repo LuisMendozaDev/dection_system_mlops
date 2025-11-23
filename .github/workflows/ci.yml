@@ -1,0 +1,255 @@
+name: CI Pipeline - Training & Model Validation
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  # ============ LINT & CODE QUALITY ============
+  lint:
+    runs-on: ubuntu-latest
+    name: "Linting & Code Quality"
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.10"
+          cache: "pip"
+      
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install flake8 black isort pylint
+      
+      - name: Run flake8
+        run: |
+          flake8 src/ --count --select=E9,F63,F7,F82 --show-source --statistics
+          flake8 src/ --count --exit-zero --max-complexity=10 --max-line-length=100 --statistics
+      
+      - name: Check code formatting with Black
+        run: black --check src/
+      
+      - name: Check import sorting
+        run: isort --check-only src/
+
+  # ============ UNIT TESTS ============
+  test:
+    runs-on: ubuntu-latest
+    name: "Unit Tests"
+    needs: lint
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.10"
+          cache: "pip"
+      
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest pytest-cov
+      
+      - name: Run tests
+        run: |
+          pytest tests/ -v --cov=src --cov-report=xml
+      
+      - name: Upload coverage
+        uses: codecov/codecov-action@v3
+        with:
+          files: ./coverage.xml
+
+  # ============ DATA VALIDATION ============
+  data-validation:
+    runs-on: ubuntu-latest
+    name: "Data Validation & Schema Checks"
+    needs: test
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.10"
+          cache: "pip"
+      
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pandera great-expectations
+      
+      - name: Validate data schemas
+        run: |
+          python scripts/validate_data.py
+      
+      - name: Run Great Expectations checks
+        run: |
+          python scripts/run_expectations.py
+        continue-on-error: true
+
+  # ============ MODEL TRAINING ============
+  train-model:
+    runs-on: ubuntu-latest
+    name: "Model Training & Evaluation"
+    needs: [test, data-validation]
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.10"
+          cache: "pip"
+      
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      
+      - name: Download training data
+        run: |
+          # Simulación: en producción, descargar de S3/data lake
+          python scripts/download_training_data.py
+        continue-on-error: true
+      
+      - name: Train model
+        run: |
+          python scripts/train_model.py
+        env:
+          MLFLOW_TRACKING_URI: ./mlruns
+      
+      - name: Evaluate model
+        run: |
+          python scripts/evaluate_model.py
+        env:
+          MLFLOW_TRACKING_URI: ./mlruns
+      
+      - name: Compare with baseline
+        run: |
+          python scripts/compare_baseline.py
+        env:
+          MLFLOW_TRACKING_URI: ./mlruns
+      
+      - name: Upload model artifacts
+        if: success()
+        uses: actions/upload-artifact@v3
+        with:
+          name: model-artifacts
+          path: |
+            models/
+            mlruns/
+
+  # ============ BUILD DOCKER IMAGE ============
+  build-image:
+    runs-on: ubuntu-latest
+    name: "Build & Push Docker Image"
+    needs: train-model
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v2
+      
+      - name: Log in to Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v2
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v4
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix={{branch}}-
+      
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v4
+        with:
+          context: .
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ============ SECURITY SCAN ============
+  security:
+    runs-on: ubuntu-latest
+    name: "Security Scanning"
+    needs: build-image
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+      
+      - name: Upload Trivy results to GitHub Security
+        uses: github/codeql-action/upload-sarif@v2
+        with:
+          sarif_file: 'trivy-results.sarif'
+
+  # ============ FINAL STATUS & NOTIFICATION ============
+  status:
+    runs-on: ubuntu-latest
+    name: "CI Status Summary"
+    needs: [lint, test, data-validation, train-model, build-image, security]
+    if: always()
+    steps:
+      - name: Check CI Status
+        run: |
+          if [[ "${{ needs.lint.result }}" == "failure" || 
+                "${{ needs.test.result }}" == "failure" || 
+                "${{ needs.data-validation.result }}" == "failure" || 
+                "${{ needs.train-model.result }}" == "failure" || 
+                "${{ needs.build-image.result }}" == "failure" ]]; then
+            echo "❌ CI Pipeline Failed"
+            exit 1
+          else
+            echo "✅ CI Pipeline Passed"
+          fi
+      
+      - name: Slack Notification (Optional)
+        if: failure()
+        uses: slackapi/slack-github-action@v1.24.0
+        with:
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          payload: |
+            {
+              "text": "🔴 CI Pipeline Failed for ${{ github.repository }}",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "*CI Pipeline Status:* FAILED\n*Repository:* ${{ github.repository }}\n*Branch:* ${{ github.ref_name }}\n*Commit:* <${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}|${{ github.sha }}>"
+                  }
+                }
+              ]
+            }

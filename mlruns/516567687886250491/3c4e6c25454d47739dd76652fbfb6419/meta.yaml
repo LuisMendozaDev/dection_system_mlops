@@ -1,0 +1,14 @@
+artifact_uri: file:///C:/Users/Luis Fernando/Downloads/deteccion_anomalias/ship-generator-engine/mlruns/516567687886250491/3c4e6c25454d47739dd76652fbfb6419/artifacts
+end_time: 1763586394962
+entry_point_name: ''
+experiment_id: '516567687886250491'
+lifecycle_stage: active
+run_id: 3c4e6c25454d47739dd76652fbfb6419
+run_name: Presion_Aceite_XGBoost_Fast
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1763586390206
+status: 3
+tags: []
+user_id: Luis Fernando

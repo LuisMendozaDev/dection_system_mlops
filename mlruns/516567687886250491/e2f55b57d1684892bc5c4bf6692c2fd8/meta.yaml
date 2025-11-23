@@ -1,0 +1,14 @@
+artifact_uri: file:///C:/Users/Luis Fernando/Downloads/deteccion_anomalias/ship-generator-engine/mlruns/516567687886250491/e2f55b57d1684892bc5c4bf6692c2fd8/artifacts
+end_time: 1763601113592
+entry_point_name: ''
+experiment_id: '516567687886250491'
+lifecycle_stage: active
+run_id: e2f55b57d1684892bc5c4bf6692c2fd8
+run_name: Temp_Agua_XGBoost_Deep
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1763601094982
+status: 3
+tags: []
+user_id: Luis Fernando

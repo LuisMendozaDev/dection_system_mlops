@@ -1,0 +1,215 @@
+---
+# VirtualService - Canary Traffic Split
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: api-vs-canary
+  namespace: anomaly-detection
+spec:
+  hosts:
+  - api.anomaly-detection.local
+  http:
+  - name: canary-route
+    match:
+    - uri:
+        prefix: /
+    route:
+    - destination:
+        host: api-stable
+        port:
+          number: 8000
+      weight: STABLE_WEIGHT
+    - destination:
+        host: api-canary
+        port:
+          number: 8000
+      weight: CANARY_WEIGHT
+    timeout: 30s
+    retries:
+      attempts: 3
+      perTryTimeout: 10s
+
+---
+# DestinationRule - Stable
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: api-dr-stable
+  namespace: anomaly-detection
+spec:
+  host: api-stable
+  trafficPolicy:
+    connectionPool:
+      tcp:
+        maxConnections: 100
+      http:
+        http1MaxPendingRequests: 100
+        maxRequestsPerConnection: 2
+        h2UpgradePolicy: UPGRADE
+    loadBalancer:
+      simple: ROUND_ROBIN
+    outlierDetection:
+      consecutive5xxErrors: 5
+      interval: 30s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50
+      minRequestVolume: 10
+
+---
+# DestinationRule - Canary
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: api-dr-canary
+  namespace: anomaly-detection
+spec:
+  host: api-canary
+  trafficPolicy:
+    connectionPool:
+      tcp:
+        maxConnections: 50
+      http:
+        http1MaxPendingRequests: 50
+        maxRequestsPerConnection: 2
+    loadBalancer:
+      simple: ROUND_ROBIN
+    outlierDetection:
+      consecutive5xxErrors: 3
+      interval: 30s
+      baseEjectionTime: 60s
+      maxEjectionPercent: 100
+      minRequestVolume: 5
+
+---
+# VirtualService - Shadow Traffic
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: api-vs-shadow
+  namespace: anomaly-detection
+spec:
+  hosts:
+  - api-shadow.anomaly-detection.local
+  http:
+  - route:
+    - destination:
+        host: api-shadow
+        port:
+          number: 8000
+      weight: 100
+    mirror:
+      host: api-canary
+      port:
+        number: 8000
+    mirrorPercent: 100
+    timeout: 30s
+
+---
+# PeerAuthentication - mTLS
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: api-pa
+  namespace: anomaly-detection
+spec:
+  mtls:
+    mode: STRICT
+
+---
+# AuthorizationPolicy - API Access Control
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: api-authpolicy
+  namespace: anomaly-detection
+spec:
+  selector:
+    matchLabels:
+      app: api
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/anomaly-detection/sa/api-sa
+    to:
+    - operation:
+        methods:
+        - GET
+        - POST
+        paths:
+        - /analyze_full
+        - /predict
+        - /health
+        - /metrics
+  - from:
+    - source:
+        namespaces:
+        - anomaly-detection
+    to:
+    - operation:
+        methods:
+        - POST
+        paths:
+        - /train/run_now
+
+---
+# PrometheusRule - Alerting Rules
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: api-alerts
+  namespace: anomaly-detection
+spec:
+  groups:
+  - name: api.rules
+    interval: 30s
+    rules:
+    - alert: APIHighErrorRate
+      expr: |
+        (sum(rate(http_requests_total{job="api", status=~"5.."}[5m])) by (instance)) 
+        / 
+        (sum(rate(http_requests_total{job="api"}[5m])) by (instance)) > 0.05
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "API high error rate"
+        description: "Error rate > 5% on {{ $labels.instance }}"
+
+    - alert: APIHighLatency
+      expr: |
+        histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{job="api"}[5m])) by (le)) > 1
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "API high latency"
+        description: "P99 latency > 1s"
+
+    - alert: DataDriftDetected
+      expr: drift_data_drift_psi > 0.1
+      for: 10m
+      labels:
+        severity: critical
+      annotations:
+        summary: "Data drift detected"
+        description: "PSI score {{ $value }}"
+
+    - alert: ConceptDriftDetected
+      expr: drift_concept_drift_score > 0.2
+      for: 10m
+      labels:
+        severity: critical
+      annotations:
+        summary: "Concept drift detected"
+        description: "Concept drift score {{ $value }}"
+
+    - alert: PerformanceDegradation
+      expr: drift_performance_drift_mse_change > 0.3
+      for: 10m
+      labels:
+        severity: critical
+      annotations:
+        summary: "Model performance degradation"
+        description: "MSE change {{ $value | humanizePercentage }}"

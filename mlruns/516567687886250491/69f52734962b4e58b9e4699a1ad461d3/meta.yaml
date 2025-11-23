@@ -1,0 +1,14 @@
+artifact_uri: file:///C:/Users/Luis Fernando/Downloads/deteccion_anomalias/ship-generator-engine/mlruns/516567687886250491/69f52734962b4e58b9e4699a1ad461d3/artifacts
+end_time: 1763600618713
+entry_point_name: ''
+experiment_id: '516567687886250491'
+lifecycle_stage: active
+run_id: 69f52734962b4e58b9e4699a1ad461d3
+run_name: Temp_Exosto_Linear_Ridge
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1763600539115
+status: 3
+tags: []
+user_id: Luis Fernando

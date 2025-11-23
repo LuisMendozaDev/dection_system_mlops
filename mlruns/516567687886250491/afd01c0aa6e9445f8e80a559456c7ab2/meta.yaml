@@ -1,0 +1,14 @@
+artifact_uri: file:///C:/Users/Luis Fernando/Downloads/deteccion_anomalias/ship-generator-engine/mlruns/516567687886250491/afd01c0aa6e9445f8e80a559456c7ab2/artifacts
+end_time: 1763601077391
+entry_point_name: ''
+experiment_id: '516567687886250491'
+lifecycle_stage: active
+run_id: afd01c0aa6e9445f8e80a559456c7ab2
+run_name: Presion_Aceite_Linear_Ridge
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1763601060562
+status: 3
+tags: []
+user_id: Luis Fernando

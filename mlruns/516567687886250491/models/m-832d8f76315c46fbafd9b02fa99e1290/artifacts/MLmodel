@@ -1,0 +1,22 @@
+artifact_path: file:///C:/Users/Luis Fernando/Downloads/deteccion_anomalias/ship-generator-engine/mlruns/516567687886250491/models/m-832d8f76315c46fbafd9b02fa99e1290/artifacts
+flavors:
+  python_function:
+    data: model.xgb
+    env:
+      conda: conda.yaml
+      virtualenv: python_env.yaml
+    loader_module: mlflow.xgboost
+    python_version: 3.12.10
+  xgboost:
+    code: null
+    data: model.xgb
+    model_class: xgboost.sklearn.XGBRegressor
+    model_format: xgb
+    xgb_version: 3.1.1
+mlflow_version: 3.3.2
+model_id: m-832d8f76315c46fbafd9b02fa99e1290
+model_size_bytes: 58084
+model_uuid: m-832d8f76315c46fbafd9b02fa99e1290
+prompts: null
+run_id: dc2ebdda161f4cc6bbd49b6e012f3fea
+utc_time_created: '2025-11-20 02:27:10.890797'

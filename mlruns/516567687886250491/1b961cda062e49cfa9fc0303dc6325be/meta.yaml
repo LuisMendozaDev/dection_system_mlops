@@ -1,0 +1,14 @@
+artifact_uri: file:///C:/Users/Luis Fernando/Downloads/deteccion_anomalias/ship-generator-engine/mlruns/516567687886250491/1b961cda062e49cfa9fc0303dc6325be/artifacts
+end_time: 1763586374051
+entry_point_name: ''
+experiment_id: '516567687886250491'
+lifecycle_stage: active
+run_id: 1b961cda062e49cfa9fc0303dc6325be
+run_name: Temp_Exosto_XGBoost_Fast
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1763586359532
+status: 3
+tags: []
+user_id: Luis Fernando

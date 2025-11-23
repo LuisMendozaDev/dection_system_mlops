@@ -1,0 +1,10 @@
+artifact_location: file:///C:/Users/Luis Fernando/Downloads/deteccion_anomalias/ship-generator-engine/mlruns/516567687886250491/models/m-fd155a5b7f03430b93488b44d7fa9397/artifacts
+creation_timestamp: 1763586429417
+experiment_id: '516567687886250491'
+last_updated_timestamp: 1763586433932
+model_id: m-fd155a5b7f03430b93488b44d7fa9397
+model_type: null
+name: model
+source_run_id: 971e2bf827d048afb414be8b3fe2183c
+status: 2
+status_message: null

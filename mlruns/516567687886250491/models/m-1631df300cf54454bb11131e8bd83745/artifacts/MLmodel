@@ -1,0 +1,22 @@
+artifact_path: file:///C:/Users/Luis Fernando/Downloads/deteccion_anomalias/ship-generator-engine/mlruns/516567687886250491/models/m-1631df300cf54454bb11131e8bd83745/artifacts
+flavors:
+  python_function:
+    env:
+      conda: conda.yaml
+      virtualenv: python_env.yaml
+    loader_module: mlflow.sklearn
+    model_path: model.pkl
+    predict_fn: predict
+    python_version: 3.12.10
+  sklearn:
+    code: null
+    pickled_model: model.pkl
+    serialization_format: cloudpickle
+    sklearn_version: 1.6.1
+mlflow_version: 3.3.2
+model_id: m-1631df300cf54454bb11131e8bd83745
+model_size_bytes: 4252876
+model_uuid: m-1631df300cf54454bb11131e8bd83745
+prompts: null
+run_id: 9d8c18be01074b6587dbaa253e87f26f
+utc_time_created: '2025-11-20 02:27:36.517544'

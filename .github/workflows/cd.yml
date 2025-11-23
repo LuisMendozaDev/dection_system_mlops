@@ -1,0 +1,284 @@
+name: CD Pipeline - Deploy to Kubernetes (Canary Strategy)
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+  KUBE_NAMESPACE: anomaly-detection
+
+jobs:
+  # ============ DEPLOY CANARY ============
+  deploy-canary:
+    runs-on: ubuntu-latest
+    name: "Deploy Canary (10% Traffic)"
+    environment: staging
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: "v1.28.0"
+      
+      - name: Configure kubectl
+        run: |
+          mkdir -p $HOME/.kube
+          echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > $HOME/.kube/config
+          chmod 600 $HOME/.kube/config
+      
+      - name: Extract version from tag
+        id: version
+        run: |
+          VERSION=${{ github.ref_name }}
+          echo "version=${VERSION#v}" >> $GITHUB_OUTPUT
+          echo "image=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${VERSION#v}" >> $GITHUB_OUTPUT
+      
+      - name: Deploy canary deployment
+        run: |
+          kubectl apply -f k8s/namespace.yml --namespace=${{ env.KUBE_NAMESPACE }}
+          kubectl apply -f k8s/configmap.yml --namespace=${{ env.KUBE_NAMESPACE }}
+          kubectl apply -f k8s/secrets.yml --namespace=${{ env.KUBE_NAMESPACE }}
+          
+          # Reemplazar imagen en deployment canary
+          sed -i 's|IMAGE_TAG|${{ steps.version.outputs.image }}|g' k8s/deployment-canary.yml
+          kubectl apply -f k8s/deployment-canary.yml --namespace=${{ env.KUBE_NAMESPACE }}
+      
+      - name: Apply VirtualService (Istio canary)
+        run: |
+          sed -i 's|CANARY_WEIGHT|10|g' k8s/virtualservice-canary.yml
+          sed -i 's|STABLE_WEIGHT|90|g' k8s/virtualservice-canary.yml
+          kubectl apply -f k8s/virtualservice-canary.yml --namespace=${{ env.KUBE_NAMESPACE }}
+      
+      - name: Wait for canary rollout
+        run: |
+          kubectl rollout status deployment/api-canary \
+            --namespace=${{ env.KUBE_NAMESPACE }} \
+            --timeout=5m
+      
+      - name: Run canary health checks
+        run: |
+          python scripts/canary_health_check.py \
+            --deployment=api-canary \
+            --namespace=${{ env.KUBE_NAMESPACE }} \
+            --timeout=300
+      
+      - name: Collect canary metrics (Prometheus)
+        run: |
+          python scripts/collect_canary_metrics.py \
+            --deployment=api-canary \
+            --namespace=${{ env.KUBE_NAMESPACE }} \
+            --duration=300
+      
+      - name: Slack Notification - Canary Deployed
+        if: success()
+        uses: slackapi/slack-github-action@v1.24.0
+        with:
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          payload: |
+            {
+              "text": "🟢 Canary Deployment Successful",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "*Status:* ✅ Canary Deployed\n*Version:* ${{ steps.version.outputs.version }}\n*Traffic:* 10% to new version, 90% to stable\n*Namespace:* ${{ env.KUBE_NAMESPACE }}"
+                  }
+                }
+              ]
+            }
+
+  # ============ SHADOW DEPLOYMENT ============
+  deploy-shadow:
+    runs-on: ubuntu-latest
+    name: "Deploy Shadow (Mirror Traffic)"
+    needs: deploy-canary
+    environment: staging
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+      
+      - name: Configure kubectl
+        run: |
+          mkdir -p $HOME/.kube
+          echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > $HOME/.kube/config
+          chmod 600 $HOME/.kube/config
+      
+      - name: Extract version from tag
+        id: version
+        run: |
+          VERSION=${{ github.ref_name }}
+          echo "version=${VERSION#v}" >> $GITHUB_OUTPUT
+          echo "image=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${VERSION#v}" >> $GITHUB_OUTPUT
+      
+      - name: Deploy shadow deployment
+        run: |
+          sed -i 's|IMAGE_TAG|${{ steps.version.outputs.image }}|g' k8s/deployment-shadow.yml
+          kubectl apply -f k8s/deployment-shadow.yml --namespace=${{ env.KUBE_NAMESPACE }}
+      
+      - name: Configure traffic mirroring (Istio)
+        run: |
+          kubectl apply -f k8s/virtualservice-shadow.yml --namespace=${{ env.KUBE_NAMESPACE }}
+      
+      - name: Wait for shadow rollout
+        run: |
+          kubectl rollout status deployment/api-shadow \
+            --namespace=${{ env.KUBE_NAMESPACE }} \
+            --timeout=5m
+      
+      - name: Monitor shadow deployment
+        run: |
+          python scripts/monitor_shadow.py \
+            --deployment=api-shadow \
+            --namespace=${{ env.KUBE_NAMESPACE }} \
+            --duration=600
+
+  # ============ AUTOMATED ROLLOUT (IF CANARY HEALTHY) ============
+  rollout-stable:
+    runs-on: ubuntu-latest
+    name: "Rollout to Stable (80-90% Traffic)"
+    needs: [deploy-canary, deploy-shadow]
+    environment: production
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+      
+      - name: Configure kubectl
+        run: |
+          mkdir -p $HOME/.kube
+          echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > $HOME/.kube/config
+          chmod 600 $HOME/.kube/config
+      
+      - name: Extract version from tag
+        id: version
+        run: |
+          VERSION=${{ github.ref_name }}
+          echo "version=${VERSION#v}" >> $GITHUB_OUTPUT
+          echo "image=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${VERSION#v}" >> $GITHUB_OUTPUT
+      
+      - name: Check canary metrics (approval gate)
+        run: |
+          python scripts/approve_rollout.py \
+            --deployment=api-canary \
+            --namespace=${{ env.KUBE_NAMESPACE }} \
+            --error-rate-threshold=0.05 \
+            --latency-threshold=1000 \
+            --cpu-threshold=70
+      
+      - name: Deploy stable deployment
+        run: |
+          sed -i 's|IMAGE_TAG|${{ steps.version.outputs.image }}|g' k8s/deployment-stable.yml
+          kubectl apply -f k8s/deployment-stable.yml --namespace=${{ env.KUBE_NAMESPACE }}
+      
+      - name: Increase traffic to stable (blue-green)
+        run: |
+          sed -i 's|CANARY_WEIGHT|0|g' k8s/virtualservice-canary.yml
+          sed -i 's|STABLE_WEIGHT|100|g' k8s/virtualservice-canary.yml
+          kubectl apply -f k8s/virtualservice-canary.yml --namespace=${{ env.KUBE_NAMESPACE }}
+      
+      - name: Wait for stable rollout
+        run: |
+          kubectl rollout status deployment/api-stable \
+            --namespace=${{ env.KUBE_NAMESPACE }} \
+            --timeout=5m
+      
+      - name: Cleanup old canary
+        run: |
+          kubectl delete deployment api-canary --namespace=${{ env.KUBE_NAMESPACE }} || true
+          kubectl delete deployment api-shadow --namespace=${{ env.KUBE_NAMESPACE }} || true
+      
+      - name: Verify production health
+        run: |
+          python scripts/verify_production.py \
+            --deployment=api-stable \
+            --namespace=${{ env.KUBE_NAMESPACE }} \
+            --checks=full
+      
+      - name: Slack Notification - Production Deployed
+        if: success()
+        uses: slackapi/slack-github-action@v1.24.0
+        with:
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          payload: |
+            {
+              "text": "🚀 Production Deployment Successful",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "*Status:* ✅ Production Deployed\n*Version:* ${{ steps.version.outputs.version }}\n*Traffic:* 100% to stable\n*Namespace:* ${{ env.KUBE_NAMESPACE }}\n*Time:* $(date -u +'%Y-%m-%d %H:%M:%S UTC')"
+                  }
+                }
+              ]
+            }
+
+  # ============ AUTOMATIC ROLLBACK ON FAILURE ============
+  rollback:
+    runs-on: ubuntu-latest
+    name: "Automatic Rollback"
+    needs: rollout-stable
+    if: failure()
+    environment: production
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+      
+      - name: Configure kubectl
+        run: |
+          mkdir -p $HOME/.kube
+          echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > $HOME/.kube/config
+          chmod 600 $HOME/.kube/config
+      
+      - name: Rollback to previous version
+        run: |
+          kubectl rollout undo deployment/api-stable \
+            --namespace=${{ env.KUBE_NAMESPACE }}
+          kubectl rollout status deployment/api-stable \
+            --namespace=${{ env.KUBE_NAMESPACE }} \
+            --timeout=5m
+      
+      - name: Verify rollback
+        run: |
+          python scripts/verify_production.py \
+            --deployment=api-stable \
+            --namespace=${{ env.KUBE_NAMESPACE }} \
+            --checks=full
+      
+      - name: Slack Notification - Rollback
+        uses: slackapi/slack-github-action@v1.24.0
+        with:
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          payload: |
+            {
+              "text": "🔴 Automatic Rollback Triggered",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "*Status:* ⚠️ Rollback Completed\n*Reason:* Deployment failure detected\n*Namespace:* ${{ env.KUBE_NAMESPACE }}\n*Previous Version:* Restored"
+                  }
+                }
+              ]
+            }

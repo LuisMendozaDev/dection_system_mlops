@@ -1,0 +1,15 @@
+mkdocs
+pip
+python-dotenv
+ruff
+fastapi
+uvicorn
+pandas
+scikit-learn
+xgboost
+joblib
+pydantic
+numpy
+mlflow>=2.0.0
+streamlit
+pandas

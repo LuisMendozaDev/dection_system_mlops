@@ -1,0 +1,14 @@
+artifact_uri: file:///C:/Users/Luis Fernando/Downloads/deteccion_anomalias/ship-generator-engine/mlruns/516567687886250491/f98629bcbb4240fa8433fd9f86c32603/artifacts
+end_time: 1763606523193
+entry_point_name: ''
+experiment_id: '516567687886250491'
+lifecycle_stage: active
+run_id: f98629bcbb4240fa8433fd9f86c32603
+run_name: Full_System_Optimization
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1763606450015
+status: 3
+tags: []
+user_id: Luis Fernando

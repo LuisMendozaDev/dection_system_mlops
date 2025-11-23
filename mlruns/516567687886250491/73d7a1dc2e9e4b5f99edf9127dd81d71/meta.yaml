@@ -1,0 +1,14 @@
+artifact_uri: file:///C:/Users/Luis Fernando/Downloads/deteccion_anomalias/ship-generator-engine/mlruns/516567687886250491/73d7a1dc2e9e4b5f99edf9127dd81d71/artifacts
+end_time: 1763600729603
+entry_point_name: ''
+experiment_id: '516567687886250491'
+lifecycle_stage: active
+run_id: 73d7a1dc2e9e4b5f99edf9127dd81d71
+run_name: Temp_Agua_Linear_Ridge
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1763600713868
+status: 3
+tags: []
+user_id: Luis Fernando
